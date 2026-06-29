@@ -1,0 +1,59 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      target: development
+    command: pnpm start:dev
+    depends_on:
+      redis:
+        condition: service_healthy
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WEATHER_CACHE_TTL_SECONDS: 60
+      RATE_LIMIT_MAX_REQUESTS: 5
+      RATE_LIMIT_WINDOW_SECONDS: 60
+      EXTERNAL_API_TIMEOUT_MS: 5000
+      NOMINATIM_USER_AGENT: api-proxy-rate-limiter/1.0
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - api-node-modules:/app/node_modules
+      - api-dist:/app/dist
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis-data:
+  api-node-modules:
+  api-dist:
